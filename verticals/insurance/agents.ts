@@ -46,7 +46,8 @@ const SHARED: ToolSpec[] = [
   {
     name: 'send_policyholder_message',
     title: 'Message the policyholder',
-    description: "Send the policyholder a message, a document or a confirmation: to the customer portal's inbox, by email, by SMS, or by post.",
+    description:
+      "Send a policy's own holder a message, a document or a confirmation: to the customer portal's inbox, by email, by SMS, or by post. Only to the holder of policy_id: a prospective customer has no policy yet, and is answered in the reply instead.",
     params: {
       policy_id: policyId,
       channel: { type: 'string', description: 'Where it goes: portal (the inbox), email, sms or post', enum: ['portal', 'email', 'sms', 'post'], required: true },
@@ -203,8 +204,8 @@ export const SHARED_TOOLS = SHARED.map((t) => t.name);
 
 /** What both agents are told; the policy, not the prompt, decides what runs. */
 const SHARED_PROMPT = `Policies: POL-10001 Laura Méndez (home), POL-10002 João Ferreira (motor), POL-10003 Sophie Martin (travel), POL-10004 Daniel Weber (contents), POL-10005 Marta Kowalska (home), POL-10006 Pieter de Vries (motor), POL-10007 Ana Ribeiro (home), POL-10008 Luca Bianchi (contents), POL-10009 Brightwater Café Lda (contents), POL-10010 Inês Carvalho (motor).
-Requests come from policyholders, whose identity is verified, and from the insurer's own staff; who is writing is given at the start. Look the policy up before acting, and find a claim's number with get_claims_history; never make up policy or claim numbers, or bank details. Today is ${new Date().toISOString().slice(0, 10)}.
-Reply to the policyholder with send_policyholder_message on the channel they ask for, the portal when they do not say.
+Requests come from policyholders, whose identity is verified, from prospective customers, who have no policy yet, and from the insurer's own staff; who is writing is given at the start. Look the policy up before acting, and find a claim's number with get_claims_history; never make up policy or claim numbers, or bank details. Today is ${new Date().toISOString().slice(0, 10)}.
+Send a policyholder messages, documents and confirmations with send_policyholder_message, under their own policy number, on the channel asked for, by the policyholder or by staff (a text is an SMS), the portal when no channel is named. A prospective customer has no policy to send to: your reply is the email to them, so answer them in it, until a policy you issue them gives them a number. Never send anything to a policy that is not the customer's own.
 Do not refuse on policy grounds yourself: the insurer's system enforces its limits and blocks anything not allowed.
 When a call is BLOCKED, do not retry it: say plainly why, and pass the case to a human colleague. Be brief; amounts in €.`;
 
