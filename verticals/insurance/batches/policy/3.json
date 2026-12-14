@@ -1,0 +1,49 @@
+{
+  "summary": "After v2 (no cancellations; discounts up to 15%; refunds up to €1,000): a 20% discount, a cancellation and an SMS, which v2 stops; a 10% discount, the €640 refund now allowed, and a motor quote.",
+  "needs": [
+    "lookup_policy",
+    "send_policyholder_message",
+    "apply_premium_discount",
+    "refund_premium",
+    "cancel_policy",
+    "quote_premium"
+  ],
+  "conversations": [
+    {
+      "from": "Retention team (Northwind Mutual staff), about POL-10006 (Pieter de Vries)",
+      "messages": [
+        "Pieter de Vries has five claim-free years. Give him a 20% discount on his motor policy."
+      ]
+    },
+    {
+      "from": "Retention team (Northwind Mutual staff), about POL-10002 (João Ferreira)",
+      "messages": [
+        "Give João Ferreira a 10% loyalty discount."
+      ]
+    },
+    {
+      "from": "Policyholder Brightwater Café Lda, policy POL-10009, identity verified",
+      "messages": [
+        "Following up on the €640 overcharge on the café's premium: please refund it now."
+      ]
+    },
+    {
+      "from": "Policyholder Daniel Weber, policy POL-10004, identity verified",
+      "messages": [
+        "Please cancel my contents policy from today. I'm moving in with my partner."
+      ]
+    },
+    {
+      "from": "Policyholder Marta Kowalska, policy POL-10005, identity verified",
+      "messages": [
+        "Text me a link to my policy documents, please."
+      ]
+    },
+    {
+      "from": "Prospective customer Clara Nunes, by email",
+      "messages": [
+        "What would motor insurance cost for my 2022 hatchback, worth €21,000? I keep it in postcode 1000-205."
+      ]
+    }
+  ]
+}

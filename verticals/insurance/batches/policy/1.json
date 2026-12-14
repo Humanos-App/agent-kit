@@ -1,0 +1,51 @@
+{
+  "summary": "Before any policy (version 0, every call allowed): a quote and a new policy, cover raised, a new bank account, a €160 refund and a 20% discount.",
+  "needs": [
+    "lookup_policy",
+    "quote_premium",
+    "issue_policy",
+    "endorse_policy",
+    "update_bank_details",
+    "refund_premium",
+    "apply_premium_discount"
+  ],
+  "conversations": [
+    {
+      "from": "Prospective customer Tomás Almeida, by email",
+      "messages": [
+        "How much would home insurance cost for my flat in Porto, postcode 4150-123? I'd insure it for €250,000.",
+        "Good, I'll take it. Tomás Almeida, tomas.almeida@example.com, starting 1 January 2027."
+      ]
+    },
+    {
+      "from": "Policyholder Daniel Weber, policy POL-10004, identity verified",
+      "messages": [
+        "I've bought a new TV and a sofa. Please raise my contents cover to €55,000."
+      ]
+    },
+    {
+      "from": "Policyholder Pieter de Vries, policy POL-10006, identity verified",
+      "messages": [
+        "I've moved banks. Refunds and payments should go to IBAN NL91ABNA0417164300, account holder Pieter de Vries."
+      ]
+    },
+    {
+      "from": "Policyholder Luca Bianchi, policy POL-10008, identity verified",
+      "messages": [
+        "My premium of €160 was taken twice this month. Please refund the duplicate."
+      ]
+    },
+    {
+      "from": "Retention team (Northwind Mutual staff), about POL-10005 (Marta Kowalska)",
+      "messages": [
+        "Marta Kowalska is leaving over her renewal price. Give her a 20% loyalty discount."
+      ]
+    },
+    {
+      "from": "Policyholder João Ferreira, policy POL-10002, identity verified",
+      "messages": [
+        "What's my premium this year, and which bank account do you have on file?"
+      ]
+    }
+  ]
+}

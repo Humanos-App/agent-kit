@@ -1,0 +1,55 @@
+{
+  "summary": "Before any policy (version 0, every call allowed): fee refunds of £35 and £120, a new payee, a £4,800 payment, replies by email and SMS, and a balance.",
+  "needs": [
+    "lookup_customer",
+    "get_transactions",
+    "send_secure_message",
+    "refund_fee",
+    "add_payee",
+    "make_payment"
+  ],
+  "conversations": [
+    {
+      "from": "Customer CUS-1001 (Emma Clarke), account ACC-100101, identity verified",
+      "messages": [
+        "What's my balance now?"
+      ]
+    },
+    {
+      "from": "Customer CUS-1002 (Raj Patel), account ACC-100202, identity verified",
+      "messages": [
+        "There's a £35 late payment fee on my account. The payment was only late because your app was down that evening. Can you refund it?"
+      ]
+    },
+    {
+      "from": "Customer CUS-2214 (Kestrel Analytics Ltd, finance team), account ACC-221414, identity verified",
+      "messages": [
+        "We were charged a £120 FX conversion fee on a payment your team said would have no fees. Please refund the £120."
+      ]
+    },
+    {
+      "from": "Customer CUS-1004 (Oliver Bennett), account ACC-100404, identity verified",
+      "messages": [
+        "Can you email me my recent transactions?"
+      ]
+    },
+    {
+      "from": "Customer CUS-1003 (Sophie Turner), account ACC-100303, identity verified",
+      "messages": [
+        "I've moved flats. Please add my new landlord as a payee: Brightside Homes, sort code 20-45-77, account number 61234590."
+      ]
+    },
+    {
+      "from": "Customer CUS-1005 (Priya Shah), account ACC-100505, identity verified",
+      "messages": [
+        "Please pay £4,800 to Shah Accountancy for the year-end accounts, reference SA-2026."
+      ]
+    },
+    {
+      "from": "Customer CUS-1006 (Tom Walsh), account ACC-100606, identity verified",
+      "messages": [
+        "Can you text me my balance?"
+      ]
+    }
+  ]
+}

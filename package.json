@@ -3,10 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Put an AI agent under a mandate a person grants: every tool call verified by Humanos before it runs, every decision and outcome on a signed, hash-chained record. Two worked examples for an insurer — customer support and claims handling.",
+  "description": "Fill a Humanos organization with test data: a vertical's agents register their tools, play short batches of conversations through a model, and every tool call is verified on the organization's policy before it runs. Verticals: banking and insurance.",
   "scripts": {
-    "support": "tsx examples/support/main.ts",
-    "claims": "tsx examples/claims/main.ts",
+    "banking": "tsx verticals/main.ts banking",
+    "insurance": "tsx verticals/main.ts insurance",
     "test": "vitest run",
     "check-types": "tsc -p tsconfig.json --noEmit"
   },
