@@ -1,5 +1,5 @@
 {
-  "summary": "After v2 (the app assistant: refunds up to £100, replies in the app or by email, no account closures): a £90 refund and an email, now allowed; a closure, an SMS and a £120 refund, still not; payments of £620 and £150.",
+  "summary": "After v2 (every agent: refunds up to £100, no account closures; the email assistant may also email): a £90 refund, now allowed; an email, allowed for the email assistant only; a closure, an SMS and a £120 refund, still not; payments of £620 and £150.",
   "needs": [
     "lookup_customer",
     "get_transactions",

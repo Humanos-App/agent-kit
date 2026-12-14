@@ -1,8 +1,10 @@
 /**
  * Northwind Bank UK (a fictional bank): the same customer-servicing assistant deployed twice.
  *
- *   app   — the in-app assistant: the policy gives it its own entries (policy.md).
- *   email — the contact-centre email assistant: no entries of its own, so the policy's default decides its calls.
+ *   app   — the in-app assistant.
+ *   email — the contact-centre email assistant.
+ *
+ * The policy's entries are for every agent, except one in v2 that lets the email assistant also send by email (policy.md).
  *
  * Same tools, same customers, same conversations (batches/): what differs between their records is the policy's doing.
  * Each assistant keeps its own books in `runs/`, so both can act on the same customers.

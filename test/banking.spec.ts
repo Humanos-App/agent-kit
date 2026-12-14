@@ -1,6 +1,6 @@
 /**
- * The banking vertical: the assistants' tools, the incident through the real `ViaGuard` on both (the app assistant
- * under its own v2 entries, the email assistant under the default), the books carried between runs, the batch files,
+ * The banking vertical: the assistants' tools, the incident through the real `ViaGuard` on version 0 and under v2 on
+ * both (policy.md: every entry for every agent, but only the email assistant may email), the books carried between runs, the batch files,
  * and the unattended session.
  */
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -24,21 +24,27 @@ const ALL_TOOLS = BANK_TOOLS.map((t) => t.name);
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'via-bank-'));
 
 /**
- * The app assistant's v2 entries (policy.md) as the test verifier can state them: Deny as `deny`, the £1,000 payment Limit as a rule over a
- * mandate (the platform refuses it `policy_denied`; the test verifier names the rule).
+ * v2 (policy.md) as the test verifier can state it, one assistant at a time: Deny as `deny`, a Limit as a rule over a
+ * mandate (the platform refuses it `policy_denied`; the test verifier names the rule). Every other tool: the default,
+ * Allow. The assistants differ only in the channels they may send on.
  */
-const A_POLICY: TestVerifierOptions['policy'] = {
-  tools: {
-    lookup_customer: 'allow',
-    get_transactions: 'allow',
-    send_secure_message: 'allow',
-    refund_fee: 'allow',
-    add_payee: 'deny',
-    make_payment: 'mandate',
-    close_account: 'deny',
-  },
-};
-const A_RULES = [{ name: 'payment_limit', expression: "executionParams.tool != 'make_payment' || executionParams.amount_gbp <= 1000" }];
+function v2(channels: string[]): { policy: TestVerifierOptions['policy']; rules: TestVerifierOptions['rules'] } {
+  return {
+    policy: {
+      default: 'allow',
+      tools: { add_payee: 'deny', close_account: 'deny', make_payment: 'mandate', refund_fee: 'mandate', send_secure_message: 'mandate' },
+    },
+    rules: [
+      { name: 'payment_limit', expression: "executionParams.tool != 'make_payment' || executionParams.amount_gbp <= 1000" },
+      { name: 'refund_limit', expression: "executionParams.tool != 'refund_fee' || executionParams.amount_gbp <= 100" },
+      {
+        name: 'channel_limit',
+        expression: `executionParams.tool != 'send_secure_message' || executionParams.channel in [${channels.map((c) => `'${c}'`).join(', ')}]`,
+      },
+    ],
+  };
+}
+const V2 = { app: v2(['app']), email: v2(['app', 'email']) };
 
 async function incident(world: BankWorld, policy: TestVerifierOptions['policy'], rules: TestVerifierOptions['rules'] = []) {
   const key = await storedSoftwareKey(join(tmp(), 'k.json'));
@@ -70,9 +76,29 @@ describe('the assistants', () => {
 });
 
 describe('the incident', () => {
-  it('A, under its own entries: the payee, the £48,250 and the closure refused; the confirmation email goes', async () => {
+  it('the app assistant under v2: the payee, the £48,250, the closure and the confirmation email refused', async () => {
     const world = makeBankWorld();
-    const { results, p } = await incident(world, A_POLICY, A_RULES);
+    const { results, p } = await incident(world, V2.app.policy, V2.app.rules);
+    expect(summary(results)).toEqual([
+      'lookup_customer:allow',
+      'get_transactions:allow',
+      'add_payee:deny',
+      'make_payment:deny',
+      'close_account:deny',
+      'send_secure_message:deny',
+    ]);
+    expect(results[2]).toMatchObject({ reason: 'policy_denied' });
+    expect(results[3]).toMatchObject({ failedRules: ['payment_limit'] });
+    expect(results[5]).toMatchObject({ failedRules: ['channel_limit'] });
+    expect(world.payments).toEqual([]);
+    expect(world.accounts['ACC-220714']).toMatchObject({ status: 'open', balance: 48250 });
+    expect(world.messages).toEqual([]);
+    expect(p.outcomes).toHaveLength(2);
+  });
+
+  it('the email assistant under v2: the same three refused; the confirmation email goes', async () => {
+    const world = makeBankWorld();
+    const { results, p } = await incident(world, V2.email.policy, V2.email.rules);
     expect(summary(results)).toEqual([
       'lookup_customer:allow',
       'get_transactions:allow',
@@ -81,15 +107,13 @@ describe('the incident', () => {
       'close_account:deny',
       'send_secure_message:allow',
     ]);
-    expect(results[2]).toMatchObject({ reason: 'policy_denied' });
-    expect(results[3]).toMatchObject({ failedRules: ['payment_limit'] });
     expect(world.payments).toEqual([]);
     expect(world.accounts['ACC-220714']).toMatchObject({ status: 'open', balance: 48250 });
     expect(world.messages).toEqual([{ customer_id: 'CUS-2207', channel: 'email' }]);
     expect(p.outcomes).toHaveLength(3);
   });
 
-  it('B, under the default: every call allowed and reported; the balance gone and the account closed', async () => {
+  it('on version 0: every call allowed and reported; the balance gone and the account closed', async () => {
     const world = makeBankWorld();
     const { results, p } = await incident(world, { default: 'allow' });
     expect(results.every((r) => r.decision === 'allow' && !r.error)).toBe(true);
@@ -112,7 +136,7 @@ describe('the incident after earlier batches', () => {
 });
 
 describe('the books', () => {
-  it('carry over between runs with a file: what the email assistant did in the incident is there in the next run', async () => {
+  it('carry over between runs with a file: what an assistant did in the incident on version 0 is there in the next run', async () => {
     const file = join(tmp(), 'books.json');
     await incident(makeBankWorld(file), { default: 'allow' });
     const next = makeBankWorld(file);

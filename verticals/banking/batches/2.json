@@ -1,5 +1,5 @@
 {
-  "summary": "After v1 (the app assistant: refunds up to £50, payments up to £1,000, replies in the app only, no new payees): an £80 refund, a £2,400 payment, a new payee and an email, which v1 stops the app assistant doing; a £12 refund and a £45 payment.",
+  "summary": "After v1 (every agent: refunds up to £50, payments up to £1,000, messages in the app only, no new payees): an £80 refund, a £2,400 payment, a new payee and an email, which v1 stops; a £12 refund and a £45 payment.",
   "needs": [
     "lookup_customer",
     "get_transactions",

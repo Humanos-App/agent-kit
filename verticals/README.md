@@ -48,7 +48,10 @@ started and ended to `runs/run-log.jsonl`.
 
 - Saving limits does not publish them. Use the publish bar at the foot of the Policy page, and confirm with your passkey
   or the emailed code.
-- Before you publish, open each Limit and read its operator: "is one of" and "is not one of" sit side by side.
+- v1 is for every agent. v2 changes a few entries for every agent and adds one per-agent entry: pick that agent by the
+  name you gave it, and leave Other agents as in v1.
+- Before you publish, open each Limit and read its operator: "is one of" and "is not one of" sit side by side, and an
+  amount's limit is "at most", not "less than".
 - `status` lists each tool's access as the agent gets it. Compare it with the version's table before you run the
   next batch.
 
@@ -64,7 +67,9 @@ A vertical is a folder here, registered in [index.ts](index.ts) with an npm scri
 | `batches/1..3.json`  | the conversations: version 0, after v1, after v2; one folder for each agent when they differ    |
 | `policy.md`          | v1 and v2, tool by tool, and what each agent should be refused in each batch                    |
 
-Write the batches so that batch 1 has every kind of call, batch 2 hits v1's limits, and batch 3 hits v2's and makes
-one call v2 opened. A tool a Limit reads from must make that input required. Add a test like
+Write the policy as the two verticals here do: every entry of v1 for every agent, so both agents are refused alike; v2
+changes a few of them and adds one per-agent entry, so the agents differ on one tool. Write the batches so that batch 1
+has every kind of call, batch 2 hits v1's limits, and batch 3 hits v2's, makes one call v2 opened, and one call the
+per-agent entry allows only one agent. A tool a Limit reads from must make that input required. Add a test like
 [insurance.spec.ts](../test/insurance.spec.ts): it checks the tools, the incident under version 0 and v2, and the
 batch files.
