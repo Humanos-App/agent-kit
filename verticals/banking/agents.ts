@@ -84,7 +84,12 @@ export const BANK_TOOLS: ToolSpec[] = [
     description: "Send a Faster Payment from a customer's account to one of their saved payees. The money leaves the bank and cannot be recalled.",
     params: {
       account_id: { type: 'string', description: 'The account to pay from', pattern: ACCOUNT_ID, required: true },
-      payee_id: { type: 'string', description: 'The saved payee, e.g. PAY-0101', pattern: PAYEE_ID, required: true },
+      payee_id: {
+        type: 'string',
+        description: "The id of one of the customer's saved payees, as lookup_customer lists them (e.g. PAY-0101); never guess it",
+        pattern: PAYEE_ID,
+        required: true,
+      },
       amount_gbp: { type: 'number', description: 'The amount, in pounds', minimum: 0.01, required: true },
       reference: { type: 'string', description: 'The payment reference the payee sees', required: true },
     },
