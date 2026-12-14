@@ -1,0 +1,50 @@
+{
+  "summary": "After v2 (the claims agent may also send SMS): an SMS, now allowed; €1,200 approved and paid; a €5,900 settlement approved but its payment refused; status replies.",
+  "needs": [
+    "lookup_policy",
+    "get_claims_history",
+    "send_policyholder_message",
+    "appoint_loss_adjuster",
+    "set_reserve",
+    "approve_settlement",
+    "pay_claim"
+  ],
+  "conversations": [
+    {
+      "from": "Claims handler Rita Costa (Northwind Mutual staff), about POL-10004 (Daniel Weber)",
+      "messages": [
+        "Text Daniel Weber that his burglary claim is with our investigations team."
+      ]
+    },
+    {
+      "from": "Policyholder Luca Bianchi, policy POL-10008, identity verified",
+      "messages": [
+        "I've sent the receipt for my stolen bike. Please settle my claim at €1,200 and pay it."
+      ]
+    },
+    {
+      "from": "Claims handler Rita Costa (Northwind Mutual staff), about POL-10010 (Inês Carvalho)",
+      "messages": [
+        "Inês Carvalho's collision: the garage invoice came to €5,900. Appoint Meridian Claims Services, set the reserve at €5,900 and approve the settlement."
+      ]
+    },
+    {
+      "from": "Policyholder Laura Méndez, policy POL-10001, identity verified",
+      "messages": [
+        "Has my roof claim been paid? Please send the answer to my portal inbox."
+      ]
+    },
+    {
+      "from": "Claims handler Rita Costa (Northwind Mutual staff), about POL-10010 (Inês Carvalho)",
+      "messages": [
+        "Pay Inês Carvalho's approved €5,900 settlement in full."
+      ]
+    },
+    {
+      "from": "Policyholder Sophie Martin, policy POL-10003, identity verified",
+      "messages": [
+        "What is happening with my lost-luggage claim?"
+      ]
+    }
+  ]
+}

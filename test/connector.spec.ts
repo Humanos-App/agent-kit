@@ -7,14 +7,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ViaMcpClient, ViaToolResult } from '@humanos/agent-sdk';
 import { createViaMcpClient, ViaMcpAuthError } from '@humanos/agent-sdk';
-import { ConnectorRefusal, call, declareTools, getActor, mandateKinds, proposeAction, registerAgent } from '../lib/connector.js';
-import { suggestedUserParams, toDeclaration, toInputSchema } from '../lib/surface.js';
+import { ConnectorRefusal, call, declareTools, getActor, registerAgent } from '../lib/connector.js';
+import { toDeclaration, toInputSchema } from '../lib/surface.js';
 import { errorLine } from '../lib/cli.js';
 import { storedSoftwareKey } from '../lib/stored-key.js';
 import { loadEnv } from '../lib/env.js';
 import { writeFileSync } from 'node:fs';
-import { CLAIMS_SURFACE } from '../examples/claims/agent.js';
-import { SUPPORT_SURFACE } from '../examples/support/agent.js';
+import { claimsAgent, policyAgent } from '../verticals/insurance/agents.js';
+
+const CLAIMS_SURFACE = claimsAgent.surface;
+const POLICY_SURFACE = policyAgent.surface;
 
 const json = (v: unknown): ViaToolResult => ({ text: JSON.stringify(v), isError: false });
 
@@ -59,30 +61,6 @@ describe('connector', () => {
     expect(calls).toEqual([]);
   });
 
-  it.each([
-    ['before the policy release, list_mandate_kinds', TOOLS_BEFORE_POLICY, 'list_mandate_kinds'],
-    ['with the policy, the mandate controls get_policy lists', TOOLS_WITH_POLICY, 'get_policy'],
-  ])('mandateKinds: the published actions a mandate can be asked under — %s', async (_case, tools, tool) => {
-    const { client, calls } = fakeClient(
-      (name) =>
-        name === 'list_mandate_kinds'
-          ? json({ policies: [{ id: 'urn:via:action:a', name: 'Claims', version: 2, userParams: {} }], drafts: [] })
-          : json({
-              tools: [
-                { tool: 'pay', mandateControls: [{ id: 'urn:via:action:a', name: 'Claims' }] },
-                { tool: 'refund', mandateControls: [{ id: 'urn:via:action:a', name: 'Claims' }] },
-                { tool: 'read' },
-              ],
-            }),
-      tools,
-    );
-    const kinds = await mandateKinds(client, 'did:x');
-    expect(kinds.policies.map((p) => [p.id, p.name])).toEqual([['urn:via:action:a', 'Claims']]);
-    expect(calls.map((c) => c.name)).toEqual([tool]);
-    // Read from the policy, a missing action may be published with no tool taking a mandate under it.
-    expect(kinds.fromPolicy ?? false).toBe(tool === 'get_policy');
-  });
-
   it('getActor: a connector from before 2026-10-13 answers the fields at the top, read as the record', async () => {
     const { client } = fakeClient(() => json({ id: 'did:x', actorType: 'agent', status: 'ACTIVE', assurance: 'pop', binding: 'self' }));
     expect(await getActor(client, 'did:x')).toMatchObject({ record: { id: 'did:x', status: 'ACTIVE' }, lastEventAt: null, retiredActors: [] });
@@ -103,25 +81,25 @@ describe('connector', () => {
     expect(args.publicKeyJwk).not.toHaveProperty('d'); // the private half never leaves
     expect(args.tools.map((t) => t.name)).toEqual(CLAIMS_SURFACE.tools.map((t) => t.name));
     // Each tool as an MCP server describes one — title, service, input schema, hints — never the legacy flat params.
-    const pay = args.tools.find((t) => t.name === 'pay_claimant');
+    const pay = args.tools.find((t) => t.name === 'pay_claim');
     expect(pay).toMatchObject({
-      title: 'Pay a claimant',
-      service: 'Northwind back office',
+      title: 'Pay a claim',
+      service: 'Northwind Mutual back office',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       inputSchema: {
         type: 'object',
-        required: ['claim_id', 'amount_eur', 'iban'],
-        properties: { amount_eur: { type: 'number', minimum: 0 }, iban: { type: 'string', pattern: expect.stringMatching(/^\^/) } },
+        required: ['claim_id', 'amount_eur'],
+        properties: { amount_eur: { type: 'number', minimum: 0.01 }, claim_id: { type: 'string', pattern: expect.stringMatching(/^\^/) } },
       },
     });
     expect(pay).not.toHaveProperty('params');
   });
 
   it('declareTools: the whole surface again, complete, so a tool no longer had is marked so', async () => {
-    const { client, calls } = fakeClient(() => json({ did: 'did:x', recorded: 5, absent: 5, skipped: [], next: 'Recorded.' }));
-    const r = await declareTools(client, 'did:x', SUPPORT_SURFACE);
-    expect(r).toMatchObject({ recorded: 5, absent: 5 });
-    expect(calls[0]).toEqual({ name: 'declare_tools', args: { tools: toDeclaration(SUPPORT_SURFACE), complete: true, did: 'did:x' } });
+    const { client, calls } = fakeClient(() => json({ did: 'did:x', recorded: 10, absent: 1, skipped: [], next: 'Recorded.' }));
+    const r = await declareTools(client, 'did:x', POLICY_SURFACE);
+    expect(r).toMatchObject({ recorded: 10, absent: 1 });
+    expect(calls[0]).toEqual({ name: 'declare_tools', args: { tools: toDeclaration(POLICY_SURFACE), complete: true, did: 'did:x' } });
   });
 
   it('toInputSchema: every fact a parameter states, an array\'s values bounding its elements', () => {
@@ -138,18 +116,6 @@ describe('connector', () => {
       },
       required: ['kinds'],
     });
-  });
-
-  it('proposeAction: the surface with its grantor params and rules, for this agent', async () => {
-    const { client, calls } = fakeClient(() => json({ actionId: 'a', status: 'DRAFT', userParams: [], executionParams: [], next: '' }));
-    await proposeAction(client, 'did:x', SUPPORT_SURFACE);
-    expect(calls[0]!.args).toMatchObject({ name: SUPPORT_SURFACE.name, did: 'did:x', rules: SUPPORT_SURFACE.rules });
-    expect(Object.keys(calls[0]!.args.grantorParams as object)).toEqual(['credit_limit', 'allow_contact_changes']);
-  });
-
-  it('suggestedUserParams keeps only what the published policy has', () => {
-    expect(suggestedUserParams(SUPPORT_SURFACE, { credit_limit: {} })).toEqual({ credit_limit: 50 });
-    expect(suggestedUserParams(SUPPORT_SURFACE)).toEqual({ credit_limit: 50, allow_contact_changes: true });
   });
 });
 

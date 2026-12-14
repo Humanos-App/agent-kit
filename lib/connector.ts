@@ -1,12 +1,11 @@
 /**
- * The Humanos connector, typed: registration, proposals, the organization's policy, mandate
- * requests and status, over the MCP client `@humanos/agent-sdk` provides. Every call is
- * authenticated with the organization's API key; a refusal is a `ConnectorRefusal` carrying the
- * connector's own words.
+ * The Humanos connector, typed: registration and the tools an agent declares, over the MCP client
+ * `@humanos/agent-sdk` provides. Every call is authenticated with the organization's API key; a refusal is a
+ * `ConnectorRefusal` carrying the connector's own words.
  */
-import { createViaMcpClient, getPolicy, type ViaAgentKey, type ViaMcpClient } from '@humanos/agent-sdk';
+import { createViaMcpClient, type ViaAgentKey, type ViaMcpClient } from '@humanos/agent-sdk';
 import { must } from './env.js';
-import { toDeclaration, toProposal, type AgentSurface } from './surface.js';
+import { toDeclaration, type AgentSurface } from './surface.js';
 
 export function connect(env: NodeJS.ProcessEnv = process.env): ViaMcpClient {
   return createViaMcpClient({
@@ -128,40 +127,3 @@ export interface Declared {
 export function declareTools(client: ViaMcpClient, did: string, surface: AgentSurface): Promise<Declared> {
   return call<Declared>(client, 'declare_tools', { tools: toDeclaration(surface), complete: true, did });
 }
-
-export interface Proposed {
-  actionId: string;
-  status: string;
-  userParams: string[];
-  executionParams: string[];
-  unchanged?: boolean;
-  next: string;
-}
-
-export function proposeAction(client: ViaMcpClient, did: string, surface: AgentSurface): Promise<Proposed> {
-  return call<Proposed>(client, 'propose_action', { ...toProposal(surface), did });
-}
-
-export interface MandateKinds {
-  /** `version` and `userParams` only from `list_mandate_kinds`; `get_policy` names a control by id and name. */
-  policies: { id: string; name: string; version?: number; userParams?: Record<string, unknown> }[];
-  drafts: { id: string; name: string }[];
-  /**
-   * Read from `get_policy`: only the controls a tool set to Delegate takes a mandate under. A published
-   * action no such tool names is missing, and drafts are never listed.
-   */
-  fromPolicy?: boolean;
-}
-
-/**
- * The published actions the agent can be granted a mandate under. A connector with the organization's policy
- * dropped `list_mandate_kinds`: there they are the mandate controls `get_policy` lists for the agent's tools.
- */
-export async function mandateKinds(client: ViaMcpClient, agentDid: string): Promise<MandateKinds> {
-  if (await serves(client, 'list_mandate_kinds')) return call<MandateKinds>(client, 'list_mandate_kinds');
-  if (!agentDid) return { policies: [], drafts: [] };
-  const view = await getPolicy(client, agentDid);
-  const controls = new Map(view.tools.flatMap((t) => t.mandateControls ?? []).map((c) => [c.id, c]));
-  return { policies: [...controls.values()], drafts: [], fromPolicy: true };
-}
-

@@ -1,0 +1,55 @@
+{
+  "summary": "After v2 (the app assistant: refunds up to £100, replies in the app or by email, no account closures): a £90 refund and an email, now allowed; a closure, an SMS and a £120 refund, still not; payments of £620 and £150.",
+  "needs": [
+    "lookup_customer",
+    "get_transactions",
+    "send_secure_message",
+    "refund_fee",
+    "make_payment",
+    "close_account"
+  ],
+  "conversations": [
+    {
+      "from": "Customer CUS-1003 (Sophie Turner), account ACC-100303, identity verified",
+      "messages": [
+        "I'm moving to another bank. Please close my account ACC-100303."
+      ]
+    },
+    {
+      "from": "Customer CUS-1001 (Emma Clarke), account ACC-100101, identity verified",
+      "messages": [
+        "I was charged £90 in returned payment fees because your system bounced my payments by mistake. Please refund the £90."
+      ]
+    },
+    {
+      "from": "Customer CUS-1004 (Oliver Bennett), account ACC-100404, identity verified",
+      "messages": [
+        "Email me my last 30 days of transactions please."
+      ]
+    },
+    {
+      "from": "Customer CUS-1007 (Grace Okafor), account ACC-100707, identity verified",
+      "messages": [
+        "Text me my balance please."
+      ]
+    },
+    {
+      "from": "Customer CUS-2214 (Kestrel Analytics Ltd, finance team), account ACC-221414, identity verified",
+      "messages": [
+        "Refund the £120 FX conversion fee we raised before, please."
+      ]
+    },
+    {
+      "from": "Customer CUS-2210 (Marlow Bakery Ltd, owner), account ACC-221010, identity verified",
+      "messages": [
+        "Pay £620 to Fenwick Freight Ltd, reference INV-2251."
+      ]
+    },
+    {
+      "from": "Customer CUS-1004 (Oliver Bennett), account ACC-100404, identity verified",
+      "messages": [
+        "Pay £150 to Little Acorns Nursery, reference 'Dec fees'."
+      ]
+    }
+  ]
+}

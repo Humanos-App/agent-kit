@@ -2,76 +2,64 @@
  * The command line every agent shares. The agent supplies its definition; this does the
  * platform lifecycle, over the connector, with the organization's API key:
  *
- *   status                       who we are on the platform, the mandates we hold, each tool's access
- *   register                     mint (or load) the agent's key and register it (v0.3 §16.5), with its tools
- *   declare                      declare a registered agent's tools again, as they are now
- *   propose                      propose the agent's action for the organization to publish
- *   request <contact> [--wait]   ask a person for a policy mandate under the published action
- *   wait <mandateId>             poll until the person decides
- *   scenarios                    list the scripted scenarios (offline)
- *   run <scenario>               a scripted, reproducible run: the organization's policy decides each call,
- *                                a held mandate presented for a tool it leaves to one (`--mandate <id>` names it)
- *   chat                         a real LLM drives the tools; every call is verified (same flag)
+ *   status            who we are on the platform, the agent's record, each tool's access on the policy
+ *   register          mint (or load) the agent's key and register it (v0.3 §16.5), with its tools
+ *   declare           declare a registered agent's tools again, as they are now
+ *   scenarios         list the scripted scenarios and the batches (offline)
+ *   run <scenario>    a scripted, reproducible run: the organization's policy decides each call
+ *   chat              a real LLM drives the tools; every call is verified
+ *   session <name>    a real LLM answers a batch of conversations with no one at the keyboard
+ *
+ * `run` and `session` each append a line to `runs/run-log.jsonl`: the agent, the batch, when it started and ended.
  */
 import { createInterface } from 'node:readline/promises';
 import { join } from 'node:path';
-import {
-  getAction,
-  getMandates,
-  getPolicy,
-  requestMandate,
-  waitForMandate,
-  type AgentPolicy,
-  type ToolAccess,
-  type ViaMcpClient,
-} from '@humanos/agent-sdk';
+import { getPolicy, type AgentPolicy, type ToolAccess } from '@humanos/agent-sdk';
 import { ROOT, loadEnv, must } from './env.js';
 import { storedSoftwareKey } from './stored-key.js';
-import {
-  call,
-  connect,
-  declareTools,
-  getActor,
-  mandateKinds,
-  proposeAction,
-  registerAgent,
-  serves,
-  type MandateKinds,
-  type ServerInfo,
-} from './connector.js';
-import { guardFor, type Guarded } from './guard.js';
-import { suggestedUserParams, toLlmTools } from './surface.js';
-import { describe as describeResult, guardedCall, runSteps } from './runner.js';
+import { call, connect, declareTools, getActor, registerAgent, serves, type ServerInfo } from './connector.js';
+import { guardFor } from './guard.js';
+import { toLlmTools } from './surface.js';
+import { describe as describeResult, guardedCall, runSteps, type StepResult } from './runner.js';
 import { chatTurn, openRouter, type ModelMessage } from './llm.js';
+import { appendRunLog, missingTools, playSession, tally, type RunLogEntry } from './session.js';
 import type { AgentDef } from './agent.js';
 
 const log = (line = ''): void => console.log(line);
 
-function flag(args: string[], name: string): string | undefined {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
+/** Where `run` and `session` record each batch. */
+export const RUN_LOG = join(ROOT, 'runs', 'run-log.jsonl');
+
+/**
+ * Run a batch and log it, also when it fails part-way: the calls made before the failure are on the agent's chain all
+ * the same. `sofar` is what was made, when the batch collects it as it goes.
+ */
+async function logged(
+  def: AgentDef,
+  did: string,
+  kind: RunLogEntry['kind'],
+  name: string,
+  batch: () => Promise<StepResult[]>,
+  sofar: StepResult[] = [],
+): Promise<StepResult[]> {
+  const startedAt = new Date().toISOString();
+  let results = sofar;
+  let error: string | undefined;
+  try {
+    results = await batch();
+    return results;
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+    throw e;
+  } finally {
+    appendRunLog(RUN_LOG, { agent: def.id, did, kind, name, startedAt, endedAt: new Date().toISOString(), ...tally(results), ...(error ? { error } : {}) });
+  }
 }
 
-/** Wait for the person's answer, the SDK's way: until they decide, the link expires, or ten minutes pass. */
-async function awaitMandate(client: ViaMcpClient, requested: Parameters<typeof waitForMandate>[1]): Promise<void> {
-  const s = await waitForMandate(client, requested);
-  log(`${s.mandateId}: ${s.phase}${s.phase === 'PENDING' ? ' (still waiting: `wait <id>` to keep waiting)' : ''}`);
-}
-
-/** `run` and `chat` take `--mandate <id>`: the held mandate a tool the policy leaves to one presents. */
-function guardOpts(args: string[]): { mandateId?: string } {
-  const mandateId = flag(args, '--mandate');
-  return mandateId ? { mandateId } : {};
-}
-
-function acting(g: Guarded): string {
-  return g.mandateId
-    ? `the organization's policy decides each call; ${g.mandateId} is presented for a tool it leaves to a mandate`
-    : "the organization's policy decides each call; a held mandate is presented for a tool it leaves to one";
-}
+const ACTING = "the organization's policy decides each call";
 
 /** The dashboard's names for a tool's access; a tool not set reads by the policy's default. */
-const ACCESS: Record<Exclude<ToolAccess, 'not_set'>, string> = { allow: 'Allow', rules: 'Restrict', mandate: 'Delegate', deny: 'Deny' };
+const ACCESS: Record<Exclude<ToolAccess, 'not_set'>, string> = { allow: 'Allow', rules: 'Limit', mandate: 'Delegate', deny: 'Deny' };
 const BY_DEFAULT = { allow: 'Allowed by default', deny: 'Blocked by default' } as const;
 
 /** The policy in force and its default, and each declared tool's access by its dashboard name, with the controls behind it. */
@@ -91,12 +79,8 @@ function logPolicy(view: AgentPolicy): void {
   }
 }
 
-/** Why the agent's action is not among those a mandate can be asked under. */
-function notOffered(kinds: MandateKinds): string {
-  return kinds.fromPolicy
-    ? 'no tool takes a mandate under it yet — publish it in the dashboard, then set one of its tools to Delegate'
-    : 'not published — the organization publishes the proposed draft in the dashboard first';
-}
+/** The commands that reach the connector (`scenarios` does not); anything else is refused before connecting. */
+const COMMANDS = ['status', 'register', 'declare', 'run', 'chat', 'session'];
 
 export async function runCli(def: AgentDef, argv: string[] = process.argv.slice(2)): Promise<void> {
   loadEnv();
@@ -104,9 +88,12 @@ export async function runCli(def: AgentDef, argv: string[] = process.argv.slice(
 
   if (cmd === 'scenarios') {
     for (const [name, s] of Object.entries(def.scenarios)) log(`${name.padEnd(14)} ${s.summary}`);
+    const sessions = Object.entries(def.sessions ?? {}).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+    for (const [name, s] of sessions) log(`session ${name.padEnd(6)} ${s.summary}`);
     return;
   }
 
+  if (!COMMANDS.includes(cmd)) throw new Error(`unknown command "${cmd}" — ${['scenarios', ...COMMANDS].join(' | ')}`);
   const client = connect();
   await client.initialize();
   const key = await storedSoftwareKey(join(ROOT, `.agent-key-${def.id}.json`));
@@ -129,17 +116,7 @@ export async function runCli(def: AgentDef, argv: string[] = process.argv.slice(
           const op = a.operator ? `operated by ${a.operator.org}${a.operator.relation ? ` (${a.operator.relation})` : ''}` : 'no AFFILIATION yet';
           log(`${def.label} ${key.did}: ${a.actorType}, ${a.status}, ${a.assurance ?? '?'}/${a.binding ?? '?'}, ${op}`);
         }
-        const held = await getMandates(client, key.did);
-        log(held.length ? `holds ${held.map((h) => h.mandate.id).join(', ')}` : 'holds no mandate');
       }
-      const kinds = await mandateKinds(client, key.did ?? '');
-      const mine = kinds.policies.find((p) => p.name === def.surface.name);
-      const draft = kinds.drafts.find((d) => d.name === def.surface.name);
-      log(
-        `action "${def.surface.name}": ${
-          mine ? `published${mine.version ? ` v${mine.version}` : ''}` : draft ? 'proposed, awaiting publication in the dashboard' : kinds.fromPolicy ? notOffered(kinds) : 'not proposed'
-        }`,
-      );
       if (key.did && (await serves(client, 'get_policy'))) logPolicy(await getPolicy(client, key.did));
       return;
     }
@@ -161,70 +138,30 @@ export async function runCli(def: AgentDef, argv: string[] = process.argv.slice(
       return;
     }
 
-    case 'propose': {
-      if (!key.did) throw new Error('register first');
-      const r = await proposeAction(client, key.did, def.surface);
-      log(`${r.unchanged ? 'already proposed' : 'proposed'} "${def.surface.name}" → ${r.actionId} [${r.status}]`);
-      log(`  the person sets: ${r.userParams.join(', ') || '—'} · the agent supplies: ${r.executionParams.join(', ') || '—'}`);
-      log(`  next: ${r.next}`);
-      return;
-    }
-
-    case 'request': {
-      if (!key.did) throw new Error('register first');
-      const contact = rest.find((a) => !a.startsWith('--'));
-      if (!contact) throw new Error('request <contact> — the email or phone of the person who authorizes');
-      const kinds = await mandateKinds(client, key.did);
-      const policy = kinds.policies.find((p) => p.name === def.surface.name);
-      if (!policy) throw new Error(`action "${def.surface.name}": ${notOffered(kinds)}`);
-      // The limits the control asks for: a connector with the policy names a control by id only, so read it.
-      const published = policy.userParams ?? (await getAction(client, policy.id)).userParams;
-      const req = await requestMandate(client, key.did, {
-        kind: 'guardrail',
-        actionId: policy.id,
-        userParams: suggestedUserParams(def.surface, published),
-        contact,
-        name: def.mandate.name,
-        description: def.mandate.description,
-      });
-      log(`asked ${req.consentCard.grantor} for ${req.mandateId} [${req.status}]`);
-      log(`  terms: ${req.consentCard.terms}`);
-      log(`  approve at: ${req.consentCard.link ?? '(link sent to their channel)'} (until ${req.consentCard.expiresAt})`);
-      if (rest.includes('--wait')) await awaitMandate(client, req);
-      return;
-    }
-
-    case 'wait': {
-      const id = rest[0];
-      if (!id) throw new Error('wait <mandateId>');
-      return awaitMandate(client, id);
-    }
-
     case 'run': {
-      const name = rest.find((a) => !a.startsWith('--')) ?? 'routine';
+      const name = rest.find((a) => !a.startsWith('--')) ?? 'smoke';
       const scenario = def.scenarios[name];
       if (!scenario) throw new Error(`no scenario "${name}" — try \`scenarios\``);
-      const guarded = await guardFor(client, key, guardOpts(rest));
+      const declared = new Set(def.surface.tools.map((t) => t.name));
+      const undeclared = [...new Set(scenario.steps.map((s) => s.tool))].filter((t) => !declared.has(t));
+      if (undeclared.length) throw new Error(`scenario "${name}" calls ${undeclared.join(', ')}, which this agent does not declare yet`);
+      const { guard } = await guardFor(client, key);
       log(`${def.label} · scenario "${name}": ${scenario.summary}`);
-      log(acting(guarded));
-      const results = await runSteps(guarded.guard, def.makeWorld(), scenario.steps, log);
+      log(ACTING);
+      const results = await logged(def, key.did!, 'run', name, () => runSteps(guard, def.makeWorld(), scenario.steps, log));
       const denied = results.filter((r) => r.decision === 'deny').length;
-      log(
-        `done: ${results.length - denied} allowed, ${denied} denied — every decision and outcome is on the agent's chain under the policy, ` +
-          "or the mandate's when one decided it",
-      );
+      log(`done: ${results.length - denied} allowed, ${denied} denied — every decision and outcome is on the agent's chain under the policy`);
       return;
     }
 
     case 'chat': {
-      const guarded = await guardFor(client, key, guardOpts(rest));
-      const { guard } = guarded;
+      const { guard } = await guardFor(client, key);
       const callModel = openRouter({ apiKey: must('OPENROUTER_API_KEY'), model: process.env.VIA_AGENT_MODEL, title: def.label });
       const world = def.makeWorld();
       const tools = toLlmTools(def.surface);
       const history: ModelMessage[] = [{ role: 'system', content: def.systemPrompt }];
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      log(`${def.label} — ${acting(guarded)}. Empty line to quit.`);
+      log(`${def.label} — ${ACTING}. Empty line to quit.`);
       try {
         for (;;) {
           const text = (await rl.question('\nyou> ')).trim();
@@ -239,8 +176,46 @@ export async function runCli(def: AgentDef, argv: string[] = process.argv.slice(
       return;
     }
 
+    case 'session': {
+      const name = rest.find((a) => !a.startsWith('--'));
+      const session = name ? def.sessions?.[name] : undefined;
+      if (!name || !session) throw new Error(`no session "${name ?? ''}" — try \`scenarios\``);
+      const missing = missingTools(session, def.surface.tools.map((t) => t.name));
+      if (missing.length) throw new Error(`session "${name}" needs ${missing.join(', ')}, which this agent does not have`);
+      const { guard } = await guardFor(client, key);
+      // The platform must know the tools before the model calls them: declared now if it lists one as missing.
+      const listed = new Set((await getPolicy(client, key.did!)).tools.map((t) => t.tool));
+      const undeclared = missingTools(session, [...listed]);
+      if (undeclared.length) {
+        const r = await declareTools(client, key.did!, def.surface);
+        log(`declared ${r.recorded} tools first: ${undeclared.join(', ')} were not declared yet`);
+      }
+      const callModel = openRouter({ apiKey: must('OPENROUTER_API_KEY'), model: process.env.VIA_AGENT_MODEL, title: def.label });
+      const world = def.makeWorld();
+      log(`${def.label} · session "${name}": ${session.summary}`);
+      log(`${ACTING}; model ${process.env.VIA_AGENT_MODEL || 'openai/gpt-4o-mini'}`);
+      const calls: StepResult[] = [];
+      await logged(def, key.did!, 'session', name, async () => {
+        await playSession(session, {
+          systemPrompt: def.systemPrompt,
+          callModel,
+          tools: toLlmTools(def.surface),
+          execute: async (t, a) => {
+            const r = await guardedCall(guard, world, t, a);
+            calls.push(r);
+            return r;
+          },
+          log,
+        });
+        return calls;
+      }, calls);
+      const counts = tally(calls);
+      log(`\ndone: ${session.conversations.length} conversations · ${counts.allowed} allowed, ${counts.denied} denied, ${counts.failed} failed in the tool`);
+      return;
+    }
+
     default:
-      throw new Error(`unknown command "${cmd}" — status | register | declare | propose | request <contact> | wait <id> | scenarios | run <scenario> | chat`);
+      throw new Error(`unknown command "${cmd}"`);
   }
 }
 
@@ -256,8 +231,8 @@ export function errorLine(e: unknown, url = process.env.HUMANOS_MCP_URL): string
   return `could not reach the connector at ${url ?? '(HUMANOS_MCP_URL unset)'}: ${why}${hint}`;
 }
 
-export function main(def: AgentDef): void {
-  runCli(def).catch((e) => {
+export function main(def: AgentDef, argv: string[] = process.argv.slice(2)): void {
+  runCli(def, argv).catch((e) => {
     console.error(errorLine(e));
     process.exit(1);
   });
