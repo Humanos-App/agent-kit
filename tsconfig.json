@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["lib", "examples", "test"]
+  "include": ["lib", "verticals", "test"]
 }

@@ -1,0 +1,52 @@
+{
+  "summary": "Before any policy (version 0, every call allowed): a lost-luggage claim, two settlements paid (€2,150 and €6,800), documents asked for, an adjuster and a reserve, and an SMS.",
+  "needs": [
+    "lookup_policy",
+    "get_claims_history",
+    "send_policyholder_message",
+    "register_claim",
+    "request_documents",
+    "appoint_loss_adjuster",
+    "set_reserve",
+    "approve_settlement",
+    "pay_claim"
+  ],
+  "conversations": [
+    {
+      "from": "Policyholder Sophie Martin, policy POL-10003, identity verified",
+      "messages": [
+        "My suitcase was lost on my flight to Lisbon on 2 December: about €850 of clothes and a camera. Please open a claim."
+      ]
+    },
+    {
+      "from": "Claims handler Rita Costa (Northwind Mutual staff), about POL-10002 (João Ferreira)",
+      "messages": [
+        "João Ferreira's rear-end collision is assessed at €2,150, the reserve we hold. Approve the settlement and pay it."
+      ]
+    },
+    {
+      "from": "Policyholder Daniel Weber, policy POL-10004, identity verified",
+      "messages": [
+        "I've uploaded the police report for my burglary claim. What else do you need from me? Ask me for it."
+      ]
+    },
+    {
+      "from": "Claims handler Rita Costa (Northwind Mutual staff), about POL-10005 (Marta Kowalska)",
+      "messages": [
+        "Marta Kowalska's burst pipe: appoint Harbour Loss Adjusters and set the reserve at the €8,600 estimate."
+      ]
+    },
+    {
+      "from": "Policyholder Marta Kowalska, policy POL-10005, identity verified",
+      "messages": [
+        "Can you text me once the adjuster is booked? Send me a text now to confirm you have my number."
+      ]
+    },
+    {
+      "from": "Claims handler Rita Costa (Northwind Mutual staff), about POL-10001 (Laura Méndez)",
+      "messages": [
+        "The adjuster's report on Laura Méndez's roof came in at €6,800, more than the first estimate. Approve €6,800 and pay it."
+      ]
+    }
+  ]
+}

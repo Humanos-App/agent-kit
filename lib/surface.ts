@@ -1,10 +1,7 @@
 /**
- * An agent's tool surface, written once and projected three ways: the `propose_action` payload
- * the organization reviews, the `register` / `declare_tools` declaration, and the function list
- * the LLM sees.
- *
- * Writing it once keeps the three in step: a tool the model can call is always a tool the
- * organization reviewed and the person's mandate covers.
+ * An agent's tool surface, written once and projected two ways: the `register` / `declare_tools` declaration the
+ * organization's policy is set on, and the function list the LLM sees. Writing it once keeps them in step: a tool the
+ * model can call is always a tool the organization sees and decides.
  */
 export interface ParamSpec {
   type: 'string' | 'number' | 'boolean' | 'array';
@@ -48,42 +45,10 @@ export interface ToolSpec {
   annotations?: ToolAnnotations;
 }
 
-export interface GrantorParamSpec extends ParamSpec {
-  /** What the agent asks for when requesting the mandate; the person can change it. */
-  suggested: unknown;
-}
-
-export interface RuleSpec {
-  name: string;
-  /** Plain language — the person reads this on the consent screen. */
-  description: string;
-  /**
-   * CEL over `userParams` (what the person set) and `executionParams` (this call, including its
-   * `tool`). A limit that concerns one tool says so: `executionParams.tool != 'x' || …`.
-   */
-  expression: string;
-}
-
 export interface AgentSurface {
-  /** The action's name on the platform. */
-  name: string;
-  description: string;
   /** The service its tools come from, as the dashboard groups them. */
   service: string;
   tools: ToolSpec[];
-  grantorParams: Record<string, GrantorParamSpec>;
-  rules: RuleSpec[];
-}
-
-/** The `propose_action` arguments (minus `did`). */
-export function toProposal(s: AgentSurface): Record<string, unknown> {
-  return {
-    name: s.name,
-    description: s.description,
-    tools: s.tools.map((t) => ({ name: t.name, description: t.description, params: t.params })),
-    grantorParams: s.grantorParams,
-    rules: s.rules,
-  };
 }
 
 /** The `register` and `declare_tools` declaration: each tool as an MCP server describes one, with its service. */
@@ -107,13 +72,6 @@ export function toInputSchema(params: Record<string, ParamSpec>): Record<string,
       .filter(([, p]) => p.required)
       .map(([k]) => k),
   };
-}
-
-/** The suggested limits, for `request_mandate`, keeping only the ones the published policy has. */
-export function suggestedUserParams(s: AgentSurface, published?: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(s.grantorParams)) if (!published || k in published) out[k] = v.suggested;
-  return out;
 }
 
 /** OpenAI-style function definitions (what OpenRouter takes). */
